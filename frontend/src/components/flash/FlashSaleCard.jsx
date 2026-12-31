@@ -10,6 +10,7 @@ export default function FlashSaleCard({
   onWaitlist,
   waitlistLoading = false,
   compact = false,
+  flashTone = null,
 }) {
   const now = Date.now();
   const startMs = new Date(sale.startsAt).getTime();
@@ -29,8 +30,15 @@ export default function FlashSaleCard({
       ? Math.max(0, Math.min(100, Math.round((sale.remainingStock / sale.totalStock) * 100)))
       : 0;
 
+  const flashClass =
+    flashTone === "sold_out"
+      ? "animate-flash-rose"
+      : flashTone === "restocked"
+        ? "animate-flash-emerald"
+        : "";
+
   return (
-    <div className="obsidian-card obsidian-card-hover rounded-2xl p-4 flex flex-col gap-3">
+    <div className={`obsidian-card obsidian-card-hover rounded-2xl p-4 flex flex-col gap-3 ${flashClass}`}>
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-900">
         <img
           src={product.imageUrl}
@@ -90,7 +98,7 @@ export default function FlashSaleCard({
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
+            className={`h-full rounded-full transition-all duration-500 ease-out ${
               stockPct <= 25
                 ? "bg-rose-500"
                 : "bg-gradient-to-r from-orange-500 to-amber-400"

@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Flame, Zap, Sparkles } from "lucide-react";
+import toast from "react-hot-toast";
 import { flashSaleApi } from "../api/flashSaleApi";
 import { productApi } from "../api/productApi";
 import { useAuth } from "../context/AuthContext";
+import { useFlashStockStream } from "../hooks/useFlashStockStream";
 import { CATEGORY_LABELS } from "../utils/constants";
 import CategoryStrip from "../components/home/CategoryStrip";
 import HeroDealBanner from "../components/home/HeroDealBanner";
 import FlashSaleCard from "../components/flash/FlashSaleCard";
+import LiveFeedPill from "../components/flash/LiveFeedPill";
 import ProductCard from "../components/product/ProductCard";
 import ProductRail from "../components/product/ProductRail";
 import Button from "../components/common/Button";
@@ -23,6 +26,55 @@ export default function HomePage() {
   const [recent, setRecent] = useState([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [exploreLoading, setExploreLoading] = useState(true);
+  const [flashTones, setFlashTones] = useState({});
+  const flashTimers = useRef({});
+
+  const refreshSalesSilent = useCallback(() => {
+    flashSaleApi
+      .list()
+      .then((res) => setSales(res.sales || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const timers = flashTimers.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
+  }, []);
+
+  const pulseCard = useCallback((saleId, tone) => {
+    clearTimeout(flashTimers.current[saleId]);
+    setFlashTones((prev) => ({ ...prev, [saleId]: tone }));
+    flashTimers.current[saleId] = setTimeout(() => {
+      setFlashTones((prev) => {
+        const next = { ...prev };
+        delete next[saleId];
+        return next;
+      });
+    }, 950);
+  }, []);
+
+  const handleStockEvent = useCallback(
+    ({ saleId, remainingStock, reason }) => {
+      if (reason === "CREATED") {
+        refreshSalesSilent();
+        return;
+      }
+      setSales((prev) =>
+        prev.map((s) => (s._id === saleId ? { ...s, remainingStock } : s))
+      );
+      if (reason === "SOLD_OUT") {
+        pulseCard(saleId, "sold_out");
+      } else if (reason === "RESTOCKED") {
+        pulseCard(saleId, "restocked");
+        toast.success("A FlashDrop item was just restocked!");
+      }
+    },
+    [refreshSalesSilent, pulseCard]
+  );
+
+  const { status: streamStatus } = useFlashStockStream(handleStockEvent);
 
   useEffect(() => {
     Promise.allSettled([
@@ -69,7 +121,6 @@ export default function HomePage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-5 sm:py-7 space-y-10">
         <HeroDealBanner featuredSale={sales[0]} featuredDeal={offers[0]} />
 
-        {/* Deals & Top Offers (auto-hidden if 0) */}
         {!initialLoading && offers.length > 0 && (
           <section className="space-y-4">
             <div className="flex items-end justify-between gap-4">
@@ -96,7 +147,6 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* Main Explore Products Grid */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -153,15 +203,17 @@ export default function HomePage() {
           )}
         </section>
 
-        {/* Live Flash Drops (auto-hidden if 0) */}
         {(initialLoading || sales.length > 0) && (
           <section className="space-y-4">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-50 flex items-center gap-2">
-                  <Zap className="h-5 w-5 text-orange-400 fill-current" /> Live Flash Drops
-                </h2>
-                <p className="text-sm text-zinc-400 mt-0.5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-50 flex items-center gap-2">
+                    <Zap className="h-5 w-5 text-orange-400 fill-current" /> Live Flash Drops
+                  </h2>
+                  <LiveFeedPill status={streamStatus} />
+                </div>
+                <p className="text-sm text-zinc-400">
                   Limit 1 per user • 2-minute payment hold on claim
                 </p>
               </div>
@@ -180,14 +232,17 @@ export default function HomePage() {
                   ))
                 : sales.slice(0, 3).map((sale) => (
                     <Link key={sale._id} to="/flash-sales">
-                      <FlashSaleCard sale={sale} compact />
+                      <FlashSaleCard
+                        sale={sale}
+                        compact
+                        flashTone={flashTones[sale._id] || null}
+                      />
                     </Link>
                   ))}
             </div>
           </section>
         )}
 
-        {/* Trending Now (auto-hidden if 0) */}
         <ProductRail
           title="Trending Now"
           subtitle="Most purchased items across FlashDrop"
@@ -196,7 +251,6 @@ export default function HomePage() {
           viewAllTo="/products"
         />
 
-        {/* Recently Viewed (logged-in users, auto-hidden if 0) */}
         {isAuthenticated && (
           <ProductRail
             title="Recently Viewed"

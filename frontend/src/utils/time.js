@@ -38,6 +38,18 @@ export function formatDateTime(value) {
   });
 }
 
+export function formatUptime(totalSec) {
+  const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${pad2(m)}m ${pad2(s)}s`;
+  if (m > 0) return `${m}m ${pad2(s)}s`;
+  return `${s}s`;
+}
+
 export function toLocalDateTimeInput(date) {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "";

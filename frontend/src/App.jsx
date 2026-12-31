@@ -1,6 +1,8 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout";
 import ProtectedRoute from "./components/common/ProtectedRoute";
+import { Skeleton } from "./components/common/Skeleton";
 import HomePage from "./pages/HomePage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductDetailPage from "./pages/ProductDetailPage";
@@ -8,12 +10,22 @@ import FlashSalesPage from "./pages/FlashSalesPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrdersPage from "./pages/OrdersPage";
 import SettingsPage from "./pages/SettingsPage";
-import AdminPage from "./pages/AdminPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import VerifyOtpPage from "./pages/VerifyOtpPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import NotFoundPage from "./pages/NotFoundPage";
+
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+
+function PageFallback() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-4">
+      <Skeleton className="h-10 w-56" />
+      <Skeleton className="h-64 w-full rounded-2xl" />
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -55,7 +67,9 @@ export default function App() {
           path="/admin"
           element={
             <ProtectedRoute requireAdmin>
-              <AdminPage />
+              <Suspense fallback={<PageFallback />}>
+                <AdminPage />
+              </Suspense>
             </ProtectedRoute>
           }
         />

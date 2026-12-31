@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, Package, Ticket, Zap } from "lucide-react";
+import { ShieldCheck, Package, Ticket, Zap, Flame, Activity } from "lucide-react";
 import toast from "react-hot-toast";
 import { productApi } from "../api/productApi";
 import { couponApi } from "../api/couponApi";
@@ -7,12 +7,16 @@ import { getErrorMessage } from "../utils/errors";
 import AdminProductsTab from "../components/admin/AdminProductsTab";
 import AdminCouponsTab from "../components/admin/AdminCouponsTab";
 import AdminFlashSalesTab from "../components/admin/AdminFlashSalesTab";
+import AdminConcurrencyLabTab from "../components/admin/AdminConcurrencyLabTab";
+import AdminMetricsTab from "../components/admin/AdminMetricsTab";
 import { Skeleton } from "../components/common/Skeleton";
 
 const TABS = [
   { id: "products", label: "My Products", icon: Package },
   { id: "coupons", label: "My Coupons", icon: Ticket },
   { id: "flash", label: "Launch Flash Sale", icon: Zap },
+  { id: "lab", label: "Concurrency Lab", icon: Flame },
+  { id: "metrics", label: "System Metrics", icon: Activity },
 ];
 
 export default function AdminPage() {
@@ -49,7 +53,7 @@ export default function AdminPage() {
               Seller Studio
             </h1>
             <p className="text-xs text-zinc-400">
-              Manage your own inventory, offers, coupons, and live flash drops.
+              Manage your inventory, coupons, flash drops, stress tests, and live telemetry.
             </p>
           </div>
         </div>
@@ -73,7 +77,7 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {loading ? (
+      {loading && (tab === "products" || tab === "coupons" || tab === "flash") ? (
         <div className="space-y-3">
           <Skeleton className="h-24 w-full rounded-2xl" />
           <Skeleton className="h-24 w-full rounded-2xl" />
@@ -89,6 +93,8 @@ export default function AdminPage() {
           {tab === "flash" && (
             <AdminFlashSalesTab products={products} onLaunched={loadData} />
           )}
+          {tab === "lab" && <AdminConcurrencyLabTab />}
+          {tab === "metrics" && <AdminMetricsTab />}
         </>
       )}
     </div>

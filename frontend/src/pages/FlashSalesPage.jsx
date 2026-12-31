@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Zap, RefreshCw, Flame } from "lucide-react";
 import toast from "react-hot-toast";
 import { flashSaleApi } from "../api/flashSaleApi";
 import { orderApi } from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
+import { useFlashStockStream } from "../hooks/useFlashStockStream";
 import { getErrorMessage } from "../utils/errors";
 import FlashSaleCard from "../components/flash/FlashSaleCard";
 import FlashClaimModal from "../components/flash/FlashClaimModal";
 import PaymentHoldModal from "../components/flash/PaymentHoldModal";
+import LiveFeedPill from "../components/flash/LiveFeedPill";
 import Button from "../components/common/Button";
 import EmptyState from "../components/common/EmptyState";
 import { Skeleton } from "../components/common/Skeleton";
@@ -23,22 +25,63 @@ export default function FlashSalesPage() {
   const [waitlistId, setWaitlistId] = useState(null);
   const [heldOrder, setHeldOrder] = useState(null);
   const [paying, setPaying] = useState(false);
+  const [flashTones, setFlashTones] = useState({});
+  const flashTimers = useRef({});
 
-  const loadSales = useCallback(async () => {
-    setLoading(true);
+  const loadSales = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const data = await flashSaleApi.list();
       setSales(data.sales || []);
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to load flash drops"));
+      if (!silent) toast.error(getErrorMessage(err, "Failed to load flash drops"));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadSales();
+    const timers = flashTimers.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
   }, [loadSales]);
+
+  const pulseCard = useCallback((saleId, tone) => {
+    clearTimeout(flashTimers.current[saleId]);
+    setFlashTones((prev) => ({ ...prev, [saleId]: tone }));
+    flashTimers.current[saleId] = setTimeout(() => {
+      setFlashTones((prev) => {
+        const next = { ...prev };
+        delete next[saleId];
+        return next;
+      });
+    }, 950);
+  }, []);
+
+  const handleStockEvent = useCallback(
+    ({ saleId, remainingStock, reason }) => {
+      if (reason === "CREATED") {
+        loadSales({ silent: true });
+        return;
+      }
+
+      setSales((prev) =>
+        prev.map((s) => (s._id === saleId ? { ...s, remainingStock } : s))
+      );
+
+      if (reason === "SOLD_OUT") {
+        pulseCard(saleId, "sold_out");
+      } else if (reason === "RESTOCKED") {
+        pulseCard(saleId, "restocked");
+        toast.success("A FlashDrop item was just restocked!");
+      }
+    },
+    [loadSales, pulseCard]
+  );
+
+  const { status: streamStatus } = useFlashStockStream(handleStockEvent);
 
   const requireAuth = () => {
     if (!isAuthenticated) {
@@ -71,6 +114,7 @@ export default function FlashSalesPage() {
         setSales((prev) =>
           prev.map((s) => (s._id === sale._id ? { ...s, remainingStock: 0 } : s))
         );
+        pulseCard(sale._id, "sold_out");
         setClaimSale(null);
       }
     } finally {
@@ -112,8 +156,11 @@ export default function FlashSalesPage() {
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">
-            <Flame className="h-3.5 w-3.5" /> High-Concurrency Drop Arena
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">
+              <Flame className="h-3.5 w-3.5" /> High-Concurrency Drop Arena
+            </span>
+            <LiveFeedPill status={streamStatus} />
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-50">
             Flash Drops
@@ -125,7 +172,7 @@ export default function FlashSalesPage() {
           </p>
         </div>
 
-        <Button variant="secondary" size="sm" onClick={loadSales} loading={loading}>
+        <Button variant="secondary" size="sm" onClick={() => loadSales()} loading={loading}>
           <RefreshCw className="h-3.5 w-3.5" /> Refresh Stock
         </Button>
       </div>
@@ -153,6 +200,7 @@ export default function FlashSalesPage() {
               onClaim={handleOpenClaim}
               onWaitlist={handleWaitlist}
               waitlistLoading={waitlistId === sale._id}
+              flashTone={flashTones[sale._id] || null}
             />
           ))}
         </div>
@@ -171,7 +219,7 @@ export default function FlashSalesPage() {
         open={Boolean(heldOrder)}
         onClose={() => {
           setHeldOrder(null);
-          loadSales();
+          loadSales({ silent: true });
         }}
         onPay={handlePayOrder}
         paying={paying}
