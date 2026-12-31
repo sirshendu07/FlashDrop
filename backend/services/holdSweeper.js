@@ -9,9 +9,11 @@ import { releaseCoupon } from "./couponService.js";
 import {
   HOLDS_KEY,
   waitlistKey,
+  getLiveStock,
   rollbackFlashUnit,
   clearFlashHold,
 } from "./flashSaleService.js";
+import { publishStockUpdate } from "./flashEvents.js";
 
 const notifyWaitlist = async (sale) => {
   const emails = await redis.spop(waitlistKey(sale._id), 20);
@@ -36,7 +38,7 @@ export const sweepExpiredHolds = async () => {
     const order = await Order.findOneAndUpdate(
       { _id: orderId, status: "PENDING", expiresAt: { $lte: new Date() } },
       { $set: { status: "CANCELLED" } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (order) {
@@ -47,6 +49,12 @@ export const sweepExpiredHolds = async () => {
 
         if (sale && sale.isActive && sale.endsAt > new Date()) {
           await rollbackFlashUnit(sale._id.toString(), order.userId.toString());
+          const liveStock = await getLiveStock(sale._id.toString());
+          await publishStockUpdate({
+            saleId: sale._id,
+            remainingStock: liveStock,
+            reason: "RESTOCKED",
+          });
           await notifyWaitlist(sale);
         } else if (order.items[0]?.productId) {
           await Product.updateOne({ _id: order.items[0].productId }, { $inc: { stock: 1 } });

@@ -14,8 +14,13 @@ import {
   trackFlashHold,
   joinWaitlist,
 } from "../services/flashSaleService.js";
+import { publishStockUpdate, registerSseClient } from "../services/flashEvents.js";
 
-const HOLD_MS = 2 * 60 * 1000; // 2 minutes to complete payment
+const HOLD_MS = 2 * 60 * 1000;
+
+export const streamFlashStock = asyncHandler(async (req, res) => {
+  await registerSseClient(req, res);
+});
 
 export const createFlashSale = asyncHandler(async (req, res) => {
   const { productId, startsAt, endsAt } = req.body || {};
@@ -41,7 +46,7 @@ export const createFlashSale = asyncHandler(async (req, res) => {
   const product = await Product.findOneAndUpdate(
     { _id: productId, createdBy: req.user.id, isActive: true, stock: { $gte: totalStock } },
     { $inc: { stock: -totalStock } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!product) {
@@ -59,6 +64,8 @@ export const createFlashSale = asyncHandler(async (req, res) => {
     });
     await initFlashStock(sale._id, totalStock, end);
     await invalidateProductCache(productId);
+    await publishStockUpdate({ saleId: sale._id, remainingStock: totalStock, reason: "CREATED" });
+
     res.status(201).json({ sale, remainingStock: totalStock });
   } catch (err) {
     await Product.updateOne({ _id: productId }, { $inc: { stock: totalStock } });
@@ -119,6 +126,12 @@ export const buyFlashSale = asyncHandler(async (req, res) => {
     });
 
     await trackFlashHold(createdOrder._id, expiresAt);
+    await publishStockUpdate({
+      saleId: id,
+      remainingStock: remaining,
+      reason: remaining === 0 ? "SOLD_OUT" : "CLAIMED",
+    });
+
     res.status(201).json({
       message: "Unit reserved! Complete payment within 2 minutes.",
       remainingStock: remaining,
