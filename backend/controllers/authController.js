@@ -176,3 +176,66 @@ export const resetPassword = asyncHandler(async (req, res) => {
 
   res.json({ message: "Password updated. Please log in again." });
 });
+
+
+
+export const updateProfile = asyncHandler(async (req, res) => {
+  const { name } = req.body || {};
+  if (!name?.trim() || name.trim().length < 2) {
+    throw new ApiError(400, "Name must be at least 2 characters");
+  }
+
+  const user = await User.findByIdAndUpdate(
+    req.user.id,
+    { $set: { name: name.trim() } },
+    { returnDocument: "after" }
+  );
+  if (!user) throw new ApiError(404, "User not found");
+
+  res.json({
+    message: "Profile updated",
+    user: { id: user._id, name: user.name, email: user.email, role: user.role },
+  });
+});
+
+
+
+export const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    throw new ApiError(400, "Current password and new password are required");
+  }
+  if (newPassword.length < 6) {
+    throw new ApiError(400, "New password must be at least 6 characters");
+  }
+  if (currentPassword === newPassword) {
+    throw new ApiError(400, "New password must be different from current password");
+  }
+
+  const user = await User.findById(req.user.id).select("+password");
+  if (!user) throw new ApiError(404, "User not found");
+
+  const isMatch = await comparePassword(currentPassword, user.password);
+  if (!isMatch) {
+    throw new ApiError(401, "Current password is incorrect");
+  }
+
+  user.password = newPassword;
+  await user.save(); // triggers bcrypt pre-save hook
+
+  // Kick out all other devices, then issue fresh tokens for this device
+  await revokeAllRefreshTokens(user._id);
+  const tokens = await issueTokens(user);
+
+  res.json({
+    message: "Password changed successfully. Other sessions have been signed out.",
+    ...tokens,
+  });
+});
+
+
+
+export const logoutAll = asyncHandler(async (req, res) => {
+  await revokeAllRefreshTokens(req.user.id);
+  res.json({ message: "Signed out of all devices" });
+});

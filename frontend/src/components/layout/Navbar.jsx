@@ -9,6 +9,7 @@ import {
   Package,
   ShieldCheck,
   ChevronDown,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
@@ -128,6 +129,13 @@ export default function Navbar() {
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-zinc-300 hover:bg-white/6 hover:text-white"
                   >
                     <Package className="h-4 w-4 text-zinc-500" /> My Orders
+                  </Link>
+                  <Link
+                    to="/settings"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-zinc-300 hover:bg-white/6 hover:text-white"
+                  >
+                    <Settings className="h-4 w-4 text-zinc-500" /> Settings
                   </Link>
                   {isAdmin && (
                     <Link

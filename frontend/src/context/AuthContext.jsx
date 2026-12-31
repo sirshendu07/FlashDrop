@@ -8,7 +8,15 @@ import { storage } from "../utils/storage";
 const AuthContext = createContext(null);
 
 const normalizeUser = (raw) =>
-  raw ? { id: raw.id || raw._id, name: raw.name, email: raw.email, role: raw.role } : null;
+  raw
+    ? {
+        id: raw.id || raw._id,
+        name: raw.name,
+        email: raw.email,
+        role: raw.role,
+        isVerified: raw.isVerified ?? true,
+      }
+    : null;
 
 export function AuthProvider({ children }) {
   const navigate = useNavigate();
@@ -54,6 +62,17 @@ export function AuthProvider({ children }) {
     return nextUser;
   }, []);
 
+  const updateUser = useCallback((rawUser) => {
+    const next = normalizeUser(rawUser);
+    if (!next) return;
+    storage.setUser(next);
+    setUser(next);
+  }, []);
+
+  const setTokens = useCallback(({ accessToken, refreshToken }) => {
+    storage.setTokens({ accessToken, refreshToken });
+  }, []);
+
   const logout = useCallback(async () => {
     const refreshToken = storage.getRefreshToken();
     try {
@@ -67,6 +86,19 @@ export function AuthProvider({ children }) {
     }
   }, [clearSession, navigate]);
 
+  const logoutAll = useCallback(async () => {
+    try {
+      await authApi.logoutAll();
+      clearSession();
+      toast.success("Signed out of all devices");
+      navigate("/login", { replace: true });
+      return true;
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Could not sign out of all devices");
+      return false;
+    }
+  }, [clearSession, navigate]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -75,7 +107,10 @@ export function AuthProvider({ children }) {
         isAuthenticated: Boolean(user),
         isAdmin: user?.role === "ADMIN",
         login,
+        updateUser,
+        setTokens,
         logout,
+        logoutAll,
       }}
     >
       {children}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Zap } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
@@ -11,7 +11,10 @@ export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
+  const [searchParams] = useSearchParams();
+  const [email, setEmail] = useState(
+    () => location.state?.email || searchParams.get("email") || ""
+  );
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -54,22 +57,30 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Input
-            label="Password"
-            type="password"
-            required
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
 
-          <div className="flex justify-end">
-            <Link
-              to="/forgot-password"
-              className="text-xs font-medium text-orange-400 hover:text-orange-300"
-            >
-              Forgot password?
-            </Link>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-medium text-zinc-300 tracking-wide"
+              >
+                Password
+              </label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-orange-400 hover:text-orange-300"
+              >
+                Forgot password?
+              </Link>
+            </div>
+            <Input
+              id="login-password"
+              type="password"
+              required
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
 
           <Button type="submit" size="lg" loading={loading} className="w-full">
